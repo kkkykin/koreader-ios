@@ -4,6 +4,11 @@ These instructions cover building KOReader as a sideloadable iOS / iPadOS
 app from a macOS host. The build cross-compiles against the iOS SDK
 shipped with Xcode.
 
+The minimum deployment target is **iOS 12.0**, including iPad Air 1 on
+iOS 12.5.8. Local reading and OPDS are available on iOS 12; the cloud-folder
+picker is only enabled on iOS 14 or later. iOS 12 compatibility still needs
+validation on a physical device.
+
 For other targets, see [`Building_targets.md`](Building_targets.md). For
 general macOS development setup (the emulator, common prereqs), see
 [`Building.md`](Building.md).
@@ -117,6 +122,27 @@ The resulting `.app` bundle is under
 and won't install on a device (no signing) but will pass structural
 validation.
 
+## Manual GitHub Actions release
+
+The **Build unsigned iOS IPA** workflow in
+`.github/workflows/ios-release.yml` builds arm64 with Xcode 16.4 and an
+iOS 12.0 deployment target. It needs no Apple certificates or signing secrets.
+
+In GitHub, open **Actions → Build unsigned iOS IPA → Run workflow**, select
+the branch to build, and optionally enter a new release tag. Leaving the tag
+blank generates `ios12-build-<run number>-<attempt>`. A supplied tag must not
+already have a release.
+
+After a successful build, the workflow uploads
+`KOReader-ios12-arm64-unsigned.ipa` as both an Actions artifact and an asset
+on a GitHub prerelease. It removes all embedded code signatures and
+provisioning profiles. Re-sign the IPA before installing on a device.
+
+GitHub requires a manually triggered workflow to also exist on the default
+branch before it appears in the Actions UI; merge the workflow there before
+using **Run workflow**. The workflow uses the built-in `GITHUB_TOKEN` with
+`contents: write` permission to publish the release.
+
 ## What's actually built
 
 - **One main exec** (`KOReader`) — compiled from `platform/ios/ios_loader.m`
@@ -188,7 +214,7 @@ App Store. Then `sudo xcode-select -s /Applications/Xcode.app`.
 Likely a stale build artefact. Wipe the per-target build dir and rerun:
 
 ```sh
-rm -rf base/build/arm64-apple-ios14.0
+rm -rf base/build/arm64-apple-ios12.0
 make TARGET=ios xcodeproj
 ```
 

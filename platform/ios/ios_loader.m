@@ -73,6 +73,14 @@ int main(int argc, char *argv[]) {
          * KOReader still self-identifies as the SDL emulator otherwise. */
         setenv("KO_IOS", "1", 1);
 
+        /* Cloud folder picking uses iOS 14 APIs; hide its plugin on
+         * older systems while keeping local reading and OPDS available. */
+        const char *filepicker = "0";
+        if (@available(iOS 14.0, *)) {
+            filepicker = "1";
+        }
+        setenv("KO_IOS_FILEPICKER", filepicker, 1);
+
         /* iOS sandbox: use the per-app Documents dir for user data. */
         NSArray<NSString *> *docs = NSSearchPathForDirectoriesInDomains(
             NSDocumentDirectory, NSUserDomainMask, YES);
@@ -112,6 +120,7 @@ quit:
         unsetenv("SDL_FULLSCREEN");
         unsetenv("SDL_TOUCH_MOUSE_EVENTS");
         unsetenv("KO_IOS");
+        unsetenv("KO_IOS_FILEPICKER");
         return retval;
     }
 }

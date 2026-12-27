@@ -98,30 +98,36 @@ static NSString *g_picked_error = nil;
  * we keep one global instance pinned. */
 static KOIOSPickerDelegate *g_delegate = nil;
 
-static UIViewController *ko_ios_top_view_controller(void) {
+static UIWindow *ko_ios_key_window(void) {
     UIWindow *win = nil;
-    for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-        if (![scene isKindOfClass:[UIWindowScene class]]) continue;
-        if (scene.activationState != UISceneActivationStateForegroundActive
-            && scene.activationState != UISceneActivationStateForegroundInactive) {
-            continue;
+    if (@available(iOS 13.0, *)) {
+        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
+            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
+            if (scene.activationState != UISceneActivationStateForegroundActive
+                && scene.activationState != UISceneActivationStateForegroundInactive) {
+                continue;
+            }
+            for (UIWindow *w in ((UIWindowScene *)scene).windows) {
+                if (w.isKeyWindow) { win = w; break; }
+            }
+            if (!win && ((UIWindowScene *)scene).windows.count > 0) {
+                win = ((UIWindowScene *)scene).windows.firstObject;
+            }
+            if (win) break;
         }
-        for (UIWindow *w in ((UIWindowScene *)scene).windows) {
-            if (w.isKeyWindow) { win = w; break; }
-        }
-        if (!win && ((UIWindowScene *)scene).windows.count > 0) {
-            win = ((UIWindowScene *)scene).windows.firstObject;
-        }
-        if (win) break;
     }
     if (!win) {
-        /* Fallback for pre-scene apps (we shouldn't hit this on iOS
-         * 13+, but SDL3 might still be using a non-scene path). */
+        /* iOS 12 and SDL apps that don't use scenes. */
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
         win = UIApplication.sharedApplication.keyWindow;
 #pragma clang diagnostic pop
     }
+    return win;
+}
+
+static UIViewController *ko_ios_top_view_controller(void) {
+    UIWindow *win = ko_ios_key_window();
     if (!win) return nil;
     UIViewController *vc = win.rootViewController;
     while (vc.presentedViewController) vc = vc.presentedViewController;
@@ -212,16 +218,7 @@ void ko_ios_get_safe_area_pixels(int *out_top, int *out_right,
 
     __block UIWindow *win = nil;
     void (^lookup)(void) = ^{
-        for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
-            if (![scene isKindOfClass:[UIWindowScene class]]) continue;
-            for (UIWindow *w in ((UIWindowScene *)scene).windows) {
-                if (w.isKeyWindow) { win = w; break; }
-            }
-            if (!win && ((UIWindowScene *)scene).windows.count > 0) {
-                win = ((UIWindowScene *)scene).windows.firstObject;
-            }
-            if (win) break;
-        }
+        win = ko_ios_key_window();
     };
     if ([NSThread isMainThread]) {
         lookup();

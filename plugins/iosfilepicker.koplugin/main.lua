@@ -12,7 +12,9 @@ sets in platform/ios/ios_loader.m.
 @module koplugin.iOSFilePicker
 --]]--
 
-if os.getenv("KO_IOS") ~= "1" then
+-- The native folder picker requires iOS 14; older systems use OPDS or
+-- file sharing to download/import books into the app's Documents folder.
+if os.getenv("KO_IOS") ~= "1" or os.getenv("KO_IOS_FILEPICKER") ~= "1" then
     return { disabled = true }
 end
 

@@ -26,7 +26,7 @@ VERSION="$(cat "${STAGING_KOREADER}/git-rev")"
 # Defaults; override from env to retarget.
 IOS_PLATFORM="${IOS_PLATFORM:-iphoneos}"
 IOS_ARCH="${IOS_ARCH:-arm64}"
-IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-14.0}"
+IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-12.0}"
 IOS_SDK_PATH="$(xcrun --sdk "${IOS_PLATFORM}" --show-sdk-path)"
 
 if [ "${IOS_PLATFORM}" = "iphonesimulator" ]; then
@@ -72,11 +72,18 @@ xcrun --sdk "${IOS_PLATFORM}" clang \
     -framework Foundation \
     -framework UIKit \
     -framework CoreFoundation \
-    -framework UniformTypeIdentifiers \
+    -weak_framework UniformTypeIdentifiers \
     -Wl,-rpath,@executable_path/app/libs \
     -o "${APP_BUNDLE}/KOReader" \
     "${PLATFORM_DIR}/ios_loader.m" \
     "${PLATFORM_DIR}/ios_filepicker.m"
+
+# iOS 12 needs a storyboard to opt into the full display resolution.
+xcrun --sdk "${IOS_PLATFORM}" ibtool \
+    --minimum-deployment-target "${IOS_DEPLOYMENT_TARGET}" \
+    --target-device iphone --target-device ipad \
+    --compile "${APP_BUNDLE}/LaunchScreen.storyboardc" \
+    "${PLATFORM_DIR}/LaunchScreen.storyboard"
 
 # 2) Copy assets.
 echo "[*] Copying koreader/ asset tree"
@@ -102,7 +109,8 @@ rsync -aL \
 
 # 3) Generate Info.plist with version filled in.
 echo "[*] Writing Info.plist"
-sed "s|@VERSION@|${VERSION#v}|g" \
+sed -e "s|@VERSION@|${VERSION#v}|g" \
+    -e "s|@IOS_DEPLOYMENT_TARGET@|${IOS_DEPLOYMENT_TARGET}|g" \
     "${PLATFORM_DIR}/Info.plist.in" >"${APP_BUNDLE}/Info.plist"
 
 printf 'APPL????' >"${APP_BUNDLE}/PkgInfo"

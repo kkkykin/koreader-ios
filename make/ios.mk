@@ -22,6 +22,9 @@ update: ios-check-prereqs all
 # (the project's pre-build script also calls `make TARGET=ios base`, but
 # having them present at generation time avoids confusing first-time errors).
 xcodeproj: ios-check-prereqs all
+	sed -e 's|@VERSION@|$(patsubst v%,%,$(VERSION))|g' \
+		-e 's|@IOS_DEPLOYMENT_TARGET@|$(IOS_DEPLOYMENT_TARGET)|g' \
+		$(IOS_DIR)/Info.plist.in > $(IOS_DIR)/Info.plist
 	xcodegen generate \
 		--spec $(IOS_DIR)/project.yml \
 		--project $(CURDIR) \

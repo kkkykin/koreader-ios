@@ -13,9 +13,9 @@ set -euo pipefail
 : "${TARGET_BUILD_DIR:?Xcode env var TARGET_BUILD_DIR not set}"
 : "${WRAPPER_NAME:?Xcode env var WRAPPER_NAME not set}"
 
-# Override per-config / per-arch if needed; defaults match make/ios.mk.
+# Override per-config / per-arch if needed; defaults match the root Makefile.
 IOS_ARCH="${IOS_ARCH:-arm64}"
-IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-14.0}"
+IOS_DEPLOYMENT_TARGET="${IOS_DEPLOYMENT_TARGET:-${IPHONEOS_DEPLOYMENT_TARGET:-12.0}}"
 
 APP_DIR="${TARGET_BUILD_DIR}/${WRAPPER_NAME}"
 STAGING="${SRCROOT}/koreader-ios-${IOS_ARCH}-apple-ios${IOS_DEPLOYMENT_TARGET}"

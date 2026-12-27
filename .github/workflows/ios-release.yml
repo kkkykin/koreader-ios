@@ -1,0 +1,133 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (leave blank for an automatic build tag)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    env:
+      # Xcode 16.4 supports deployment to iOS 12.
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_UPGRADE: "1"
+      IPA_NAME: KOReader-ios12-arm64-unsigned.ipa
+
+    steps:
+      - name: Checkout source and submodules
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Select release tag
+        id: release
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          tag="${REQUESTED_TAG:-ios12-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}}"
+          git check-ref-format "refs/tags/${tag}"
+          printf 'tag=%s\n' "${tag}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install build tools
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          brew install autoconf automake bash binutils cmake coreutils findutils \
+            gettext gnu-getopt libtool make meson nasm ninja pkgconf sdl3 \
+            util-linux xcodegen
+          brew_prefix="$(brew --prefix)"
+          for directory in \
+            "${brew_prefix}/opt/findutils/libexec/gnubin" \
+            "${brew_prefix}/opt/gnu-getopt/bin" \
+            "${brew_prefix}/opt/make/libexec/gnubin" \
+            "${brew_prefix}/opt/util-linux/bin"; do
+            printf '%s\n' "${directory}" >> "${GITHUB_PATH}"
+          done
+
+      - name: Build iOS app without developer signing
+        run: |
+          set -euo pipefail
+          make TARGET=ios IOS_DEPLOYMENT_TARGET=12.0 PARALLEL_JOBS=3 xcodeproj
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.0.${GITHUB_RUN_NUMBER}" \
+            platform/ios/Info.plist
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" \
+            platform/ios/Info.plist
+          xcodebuild -project KOReader.xcodeproj -scheme KOReader \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build/ios -resultBundlePath build/ios.xcresult \
+            IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          app="build/ios/Build/Products/Release-iphoneos/KOReader.app"
+          test -f "${app}/KOReader"
+          test -f "${app}/app/reader.lua"
+          test -d "${app}/LaunchScreen.storyboardc"
+          mkdir -p dist/Payload
+          ditto "${app}" dist/Payload/KOReader.app
+          # The embedding hook ad-hoc signs dylibs. Remove those signatures
+          # as well as the executable signature before distributing the IPA.
+          while IFS= read -r -d '' binary; do
+            if file -b "${binary}" | grep -q 'Mach-O'; then
+              if codesign -d "${binary}" >/dev/null 2>&1; then
+                codesign --remove-signature "${binary}"
+              fi
+            fi
+          done < <(find dist/Payload -type f -print0)
+          find dist/Payload -type d -name _CodeSignature -prune -exec rm -rf {} +
+          find dist/Payload -type f -name embedded.mobileprovision -delete
+          (cd dist && zip -qry "${IPA_NAME}" Payload)
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: KOReader-ios12-arm64-unsigned
+          path: dist/*.ipa
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cat > dist/release-notes.md <<EOF
+          Unsigned arm64 IPA targeting iOS 12.0 and later, including iPad Air 1 on iOS 12.5.8.
+
+          Local reading and OPDS are included. Cloud folder picking requires iOS 14 or later.
+          Re-sign the IPA with your own certificate before installing.
+          iOS 12 compatibility still needs physical-device validation.
+
+          Source commit: ${GITHUB_SHA}
+          Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
+          EOF
+          gh release create "${RELEASE_TAG}" "dist/${IPA_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" --target "${GITHUB_SHA}" \
+            --title "KOReader iOS 12 — ${RELEASE_TAG}" \
+            --notes-file dist/release-notes.md --prerelease
+
+      - name: Upload Xcode diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ios-build-diagnostics
+          path: build/ios.xcresult
+          if-no-files-found: ignore
