@@ -138,10 +138,23 @@ After a successful build, the workflow uploads
 on a GitHub prerelease. It removes all embedded code signatures and
 provisioning profiles. Re-sign the IPA before installing on a device.
 
-GitHub requires a manually triggered workflow to also exist on the default
-branch before it appears in the Actions UI; merge the workflow there before
-using **Run workflow**. The workflow uses the built-in `GITHUB_TOKEN` with
-`contents: write` permission to publish the release.
+To run without merging into the default branch, push a tag starting with
+`ios12-build-` that points at the build branch:
+
+```sh
+git switch feat/ios12-unsigned-ipa-release
+git tag ios12-build-20261228-1
+git push origin ios12-build-20261228-1
+```
+
+The tag push builds that exact revision and publishes a prerelease with the
+same tag. Use a new tag for each build. Ordinary branch pushes do not trigger
+this workflow.
+
+The **Run workflow** button requires the workflow to exist on the default
+branch. Tag-triggered builds do not have that requirement. The workflow uses
+the built-in `GITHUB_TOKEN` with `contents: write` permission to publish the
+release.
 
 ## What's actually built
 

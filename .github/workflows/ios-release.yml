@@ -1,6 +1,9 @@
 name: Build unsigned iOS IPA
 
 on:
+  push:
+    tags:
+      - 'ios12-build-*'
   workflow_dispatch:
     inputs:
       tag:
@@ -40,6 +43,9 @@ jobs:
         run: |
           set -euo pipefail
           tag="${REQUESTED_TAG:-ios12-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}}"
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            tag="${GITHUB_REF_NAME}"
+          fi
           git check-ref-format "refs/tags/${tag}"
           printf 'tag=%s\n' "${tag}" >> "${GITHUB_OUTPUT}"
 
