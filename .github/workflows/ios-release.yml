@@ -64,7 +64,7 @@ jobs:
       - name: Calculate native cache key
         id: native-key
         env:
-          NATIVE_CONFIG_HASH: ${{ hashFiles('Makefile', 'platform/ios/project.yml') }}
+          NATIVE_CONFIG_HASH: ${{ hashFiles('Makefile', 'make/ios.mk', 'platform/ios/project.yml', 'platform/ios/apply-base-patches.sh', 'platform/ios/patches/**') }}
         run: |
           set -euo pipefail
           key="$( {
@@ -105,7 +105,12 @@ jobs:
       - name: Build native libraries and generate project
         run: |
           set -euo pipefail
-          make TARGET=ios IOS_DEPLOYMENT_TARGET=12.0 PARALLEL_JOBS=3 xcodeproj
+          if ! make TARGET=ios IOS_DEPLOYMENT_TARGET=12.0 PARALLEL_JOBS=3 xcodeproj \
+              2>&1 | tee "${RUNNER_TEMP}/ios-native-build.log"; then
+            echo 'Native build failed; compiler errors from the folded build groups:'
+            awk '/error:|FAILED:|CMake Error/' "${RUNNER_TEMP}/ios-native-build.log"
+            exit 1
+          fi
 
       - name: Archive native build
         if: steps.native-cache.outputs.hit != 'true'
@@ -198,6 +203,8 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: ios-build-diagnostics
-          path: build/ios.xcresult
+          path: |
+            build/ios.xcresult
+            ${{ runner.temp }}/ios-native-build.log
           retention-days: 7
           if-no-files-found: ignore

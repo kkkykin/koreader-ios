@@ -9,6 +9,12 @@ iOS 12.5.8. Local reading and OPDS are available on iOS 12; the cloud-folder
 picker is only enabled on iOS 14 or later. iOS 12 compatibility still needs
 validation on a physical device.
 
+The iOS build applies dependency patches from `platform/ios/patches` to the
+published base revision. In particular, Tesseract's language-data directory
+scan and data-path checks use POSIX APIs instead of `std::filesystem`, which
+requires iOS 13. The scan still supports subdirectories and directory symlinks,
+with cycle detection. The native artifact key includes these patches.
+
 For other targets, see [`Building_targets.md`](Building_targets.md). For
 general macOS development setup (the emulator, common prereqs), see
 [`Building.md`](Building.md).

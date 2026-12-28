@@ -14,6 +14,13 @@ endef
 ios-check-prereqs:
 	@$(CURDIR)/platform/ios/check-prereqs.sh
 
+ios-apply-base-patches:
+	@bash "$(CURDIR)/platform/ios/apply-base-patches.sh" "$(abspath $(KOR_BASE))"
+
+# Register patches before CMake configures or Ninja checks its build files.
+# An order-only dependency keeps already-patched builds incremental.
+$(BUILD_ENTRYPOINT): | ios-apply-base-patches
+
 update: ios-check-prereqs all
 	$(CURDIR)/platform/ios/do_ios_bundle.sh $(INSTALL_DIR)
 
@@ -34,4 +41,4 @@ xcodeproj: ios-check-prereqs all
 	@echo "Open it in Xcode, set your Team under Signing & Capabilities,"
 	@echo "then Run on a connected device (or a simulator if libs are simulator-built)."
 
-PHONY += ios-check-prereqs xcodeproj
+PHONY += ios-check-prereqs ios-apply-base-patches xcodeproj
