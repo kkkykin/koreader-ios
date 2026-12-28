@@ -66,7 +66,7 @@ need "${BREW_PREFIX}/opt/util-linux/bin/flock" util-linux file
 # SDL3 headers/lib — the iOS target builds its own copy under base/build,
 # but several upstream cmake projects probe for a system one with pkg-config
 # and emit warnings without it. Recommended but not strictly required.
-if ! [ -d "${BREW_PREFIX}/opt/sdl3" ]; then
+if [ "${GITHUB_ACTIONS:-false}" != true ] && ! [ -d "${BREW_PREFIX}/opt/sdl3" ]; then
     notes+=("recommended: brew install sdl3 (silences cmake warnings)")
 fi
 

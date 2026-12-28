@@ -128,6 +128,22 @@ The **Build unsigned iOS IPA** workflow in
 `.github/workflows/ios-release.yml` builds arm64 with Xcode 16.4 and an
 iOS 12.0 deployment target. It needs no Apple certificates or signing secrets.
 
+CI uses the ARM `macos-15` runner and reuses preinstalled build tools. It
+installs only missing Homebrew tools from bottles, installs Meson into a
+Python venv, and downloads the official universal XcodeGen binary. It does
+not install desktop SDL, a new Bash, or Homebrew's Python stack.
+
+Native build output is saved as an artifact for seven days, keyed by the
+base revision, build configuration, architecture and tool versions. Later
+tag builds can reuse it; ordinary Actions caches cannot be shared across
+different tags. The artifact is saved before the launcher build, so a
+launcher failure can still reuse completed native compilation. Xcode skips
+the duplicate base build after CI has prepared the payload. Changes to Lua
+or the launcher do not invalidate the native artifact.
+
+The macOS workflow ignores iOS/CI-only changes and tag pushes, avoiding the
+two desktop build jobs when creating an iOS release tag.
+
 In GitHub, open **Actions → Build unsigned iOS IPA → Run workflow**, select
 the branch to build, and optionally enter a new release tag. Leaving the tag
 blank generates `ios12-build-<run number>-<attempt>`. A supplied tag must not

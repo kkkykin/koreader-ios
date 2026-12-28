@@ -4,7 +4,22 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+    paths-ignore:
+      - 'platform/ios/**'
+      - 'plugins/iosfilepicker.koplugin/**'
+      - '.github/workflows/ios-release.yml'
+      - '.github/workflows/build.yml'
+      - 'doc/Building_iOS.md'
+  pull_request:
+    paths-ignore:
+      - 'platform/ios/**'
+      - 'plugins/iosfilepicker.koplugin/**'
+      - '.github/workflows/ios-release.yml'
+      - '.github/workflows/build.yml'
+      - 'doc/Building_iOS.md'
 
 defaults:
   run:

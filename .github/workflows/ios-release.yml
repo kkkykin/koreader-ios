@@ -12,7 +12,12 @@ on:
         type: string
 
 permissions:
+  actions: read
   contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 defaults:
   run:
@@ -20,8 +25,8 @@ defaults:
 
 jobs:
   build:
-    runs-on: macos-15-intel
-    timeout-minutes: 120
+    runs-on: macos-15
+    timeout-minutes: 90
     env:
       # Xcode 16.4 supports deployment to iOS 12.
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
@@ -30,11 +35,10 @@ jobs:
       IPA_NAME: KOReader-ios12-arm64-unsigned.ipa
 
     steps:
-      - name: Checkout source and submodules
+      - name: Checkout source
         uses: actions/checkout@v6
         with:
-          fetch-depth: 0
-          submodules: recursive
+          fetch-depth: 1
 
       - name: Select release tag
         id: release
@@ -50,25 +54,81 @@ jobs:
           printf 'tag=%s\n' "${tag}" >> "${GITHUB_OUTPUT}"
 
       - name: Install build tools
+        timeout-minutes: 10
+        run: |
+          bash platform/ios/setup-ci.sh
+
+      - name: Fetch iOS submodules
+        run: git submodule update --init --recursive --depth 1 base l10n resources/fonts
+
+      - name: Calculate native cache key
+        id: native-key
+        env:
+          NATIVE_CONFIG_HASH: ${{ hashFiles('Makefile', 'platform/ios/project.yml') }}
         run: |
           set -euo pipefail
-          xcodebuild -version
-          brew install autoconf automake bash binutils cmake coreutils findutils \
-            gettext gnu-getopt libtool make meson nasm ninja pkgconf sdl3 \
-            util-linux xcodegen
-          brew_prefix="$(brew --prefix)"
-          for directory in \
-            "${brew_prefix}/opt/findutils/libexec/gnubin" \
-            "${brew_prefix}/opt/gnu-getopt/bin" \
-            "${brew_prefix}/opt/make/libexec/gnubin" \
-            "${brew_prefix}/opt/util-linux/bin"; do
-            printf '%s\n' "${directory}" >> "${GITHUB_PATH}"
-          done
+          key="$( {
+            printf '%s\n' ios-native-v1-ios12 "${RUNNER_ARCH}" "${GITHUB_WORKSPACE}" "${NATIVE_CONFIG_HASH}"
+            git -C base rev-parse HEAD
+            xcodebuild -version
+            cmake --version
+            meson --version
+            ninja --version
+            make --version
+          } | shasum -a 256 | cut -d ' ' -f 1 )"
+          printf 'name=ios-native-%s\n' "${key}" >> "${GITHUB_OUTPUT}"
+
+      # Actions caches are isolated by tag. Artifacts can be downloaded
+      # across tag runs, so unchanged native dependencies can be reused.
+      - name: Restore native build artifact
+        id: native-cache
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CACHE_NAME: ${{ steps.native-key.outputs.name }}
+        run: |
+          set -euo pipefail
+          artifact_id="$(gh api --method GET "repos/${GITHUB_REPOSITORY}/actions/artifacts" \
+            -f name="${CACHE_NAME}" -F per_page=100 \
+            --jq '.artifacts | map(select(.expired == false)) | .[0].id // empty')"
+          if [ -z "${artifact_id}" ]; then
+            echo 'hit=false' >> "${GITHUB_OUTPUT}"
+            exit 0
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/${artifact_id}/zip" \
+            > "${RUNNER_TEMP}/ios-native.zip"
+          unzip -q "${RUNNER_TEMP}/ios-native.zip" -d "${RUNNER_TEMP}/ios-native-cache"
+          mkdir -p base/build
+          tar -xzf "${RUNNER_TEMP}/ios-native-cache/ios-native.tar.gz" -C base/build
+          test -f base/build/arm64-apple-ios12.0/cmake/build.ninja
+          echo 'hit=true' >> "${GITHUB_OUTPUT}"
+
+      - name: Build native libraries and generate project
+        run: |
+          set -euo pipefail
+          make TARGET=ios IOS_DEPLOYMENT_TARGET=12.0 PARALLEL_JOBS=3 xcodeproj
+
+      - name: Archive native build
+        if: steps.native-cache.outputs.hit != 'true'
+        run: |
+          set -euo pipefail
+          tar -cf - -C base/build arm64-apple-ios12.0 | gzip -1 > "${RUNNER_TEMP}/ios-native.tar.gz"
+
+      # Save before compiling the launcher so a launcher failure does not
+      # force another full native build on the next run.
+      - name: Save native build artifact
+        if: steps.native-cache.outputs.hit != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.native-key.outputs.name }}
+          path: ${{ runner.temp }}/ios-native.tar.gz
+          archive: true
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
 
       - name: Build iOS app without developer signing
         run: |
           set -euo pipefail
-          make TARGET=ios IOS_DEPLOYMENT_TARGET=12.0 PARALLEL_JOBS=3 xcodeproj
           /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString 0.0.${GITHUB_RUN_NUMBER}" \
             platform/ios/Info.plist
           /usr/libexec/PlistBuddy -c "Set :CFBundleVersion ${GITHUB_RUN_NUMBER}" \
@@ -77,6 +137,7 @@ jobs:
             -configuration Release -destination 'generic/platform=iOS' \
             -derivedDataPath build/ios -resultBundlePath build/ios.xcresult \
             IPHONEOS_DEPLOYMENT_TARGET=12.0 \
+            KO_IOS_BASE_PREBUILT=1 \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY= \
             build
 
@@ -107,6 +168,8 @@ jobs:
         with:
           name: KOReader-ios12-arm64-unsigned
           path: dist/*.ipa
+          compression-level: 0
+          retention-days: 7
           if-no-files-found: error
 
       - name: Publish GitHub Release
@@ -136,4 +199,5 @@ jobs:
         with:
           name: ios-build-diagnostics
           path: build/ios.xcresult
+          retention-days: 7
           if-no-files-found: ignore

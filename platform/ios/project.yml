@@ -73,14 +73,20 @@ targets:
       - name: Build base/ libs and staging tree
         script: |
           set -euo pipefail
+          cd "${SRCROOT}"
+          deployment_target="${IPHONEOS_DEPLOYMENT_TARGET}"
+          # CI has already assembled the payload before invoking Xcode.
+          if [ "${KO_IOS_BASE_PREBUILT:-0}" = "1" ]; then
+            test -f "koreader-ios-arm64-apple-ios${deployment_target}/koreader/reader.lua"
+            test -d "base/build/arm64-apple-ios${deployment_target}/libs"
+            exit 0
+          fi
           # Xcode strips PATH down. Reinstate Homebrew GNU tools used by
           # KOReader's Makefile.
           export PATH="$(brew --prefix)/opt/findutils/libexec/gnubin:$(brew --prefix)/opt/gnu-getopt/bin:$(brew --prefix)/opt/make/libexec/gnubin:$(brew --prefix)/opt/util-linux/bin:${PATH}"
-          cd "${SRCROOT}"
           # `all` (not `base`) so the koreader-ios-…/koreader staging
           # tree gets assembled too — the post-build script rsyncs from
           # there into the .app.
-          deployment_target="${IPHONEOS_DEPLOYMENT_TARGET}"
           # Host build tools must use the macOS SDK, not Xcode's iOS env.
           unset IPHONEOS_DEPLOYMENT_TARGET SDKROOT
           make TARGET=ios IOS_DEPLOYMENT_TARGET="${deployment_target}" all
