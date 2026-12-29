@@ -207,8 +207,14 @@ jobs:
           Source commit: ${GITHUB_SHA}
           Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           EOF
+          release_target=(--target "${GITHUB_SHA}")
+          if [ "${GITHUB_EVENT_NAME}" = "push" ]; then
+            # The pushed tag already fixes the source commit. Passing a SHA
+            # here can trigger additional workflow-write permission checks.
+            release_target=(--verify-tag)
+          fi
           gh release create "${RELEASE_TAG}" "dist/${IPA_NAME}" \
-            --repo "${GITHUB_REPOSITORY}" --target "${GITHUB_SHA}" \
+            --repo "${GITHUB_REPOSITORY}" "${release_target[@]}" \
             --title "KOReader iOS 12 — ${RELEASE_TAG}" \
             --notes-file dist/release-notes.md --prerelease
 

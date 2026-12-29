@@ -170,8 +170,15 @@ git push origin ios12-build-20261228-1
 ```
 
 The tag push builds that exact revision and publishes a prerelease with the
-same tag. Use a new tag for each build. Ordinary branch pushes do not trigger
-this workflow.
+same tag. Publishing uses `--verify-tag` without `--target`, so it uses the
+existing tag and avoids unnecessary commit-target permission checks. Use a
+new tag for each build. Ordinary branch pushes do not trigger this workflow.
+
+If publishing fails after the IPA artifact has uploaded, download the IPA
+from that Actions run and attach it to a release for the existing tag through
+GitHub's Releases page. This does not require another macOS build. For a
+`Resource not accessible by integration` error, also inspect **Set up job →
+GITHUB_TOKEN Permissions**: release creation needs **Contents: write**.
 
 The **Run workflow** button requires the workflow to exist on the default
 branch. Tag-triggered builds do not have that requirement. The workflow uses
