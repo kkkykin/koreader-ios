@@ -37,6 +37,16 @@ executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${app}/Inf
 test -f "${app}/${executable}"
 test -f "${app}/app/reader.lua"
 test -d "${app}/LaunchScreen.storyboardc"
+# These native functions are called dynamically by Lua, including during
+# framebuffer startup. Check actual dyld exports before signing/distributing.
+xcrun dyld_info -exports "${app}/${executable}" > "${package_dir}/exports.txt"
+for symbol in ko_ios_get_safe_area_pixels ko_ios_pick_folder_start \
+              ko_ios_pick_folder_poll ko_ios_resolve_bookmark; do
+    if ! grep -Eq "(^|[[:space:]])_${symbol}([[:space:]]|$)" "${package_dir}/exports.txt"; then
+        echo "error: Lua bridge symbol is not exported: ${symbol}" >&2
+        exit 1
+    fi
+done
 find "${app}" -type d -name _CodeSignature -prune -exec rm -rf {} +
 find "${app}" -type f -name embedded.mobileprovision -delete
 

@@ -247,6 +247,20 @@ release.
 
 ## Troubleshooting
 
+**The app installs but stays on a black screen**
+
+The launcher writes stdout, stderr and Lua tracebacks to
+`Documents/koreader-startup.log` in the app's data container. In Filza, open
+KOReader's data container, then **Documents → koreader-startup.log**. Logs
+append on every launch; inspect the last launch section. If the file does
+not exist, the launcher may not have run or could not create the log; look
+for a KOReader crash report in iOS Analytics Data instead.
+
+Release builds must export the `ko_ios_*` bridge functions for Lua's FFI.
+The package script checks the executable's dyld exports and fails if any
+required bridge is missing, preventing a framebuffer startup failure that
+would leave SDL's event loop displaying a black window.
+
 **`make: *** missing separator. Stop.`** or **`Recipe commences before first target`**
 
 You're hitting macOS' BSD `make` (3.81) instead of GNU `make`. Run the

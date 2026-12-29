@@ -26,6 +26,11 @@
 #include <stdint.h>
 #include <string.h>
 
+/* Lua resolves these through ffi.C/dlsym. Xcode Release builds otherwise
+ * hide and dead-strip the unreferenced bridge functions from the executable.
+ * On Mach-O, used keeps the symbol in the linked image as well. */
+#define KO_IOS_EXPORT __attribute__((visibility("default"), used))
+
 typedef enum {
     KO_PICK_IDLE = 0,
     KO_PICK_PENDING = 1,
@@ -134,7 +139,7 @@ static UIViewController *ko_ios_top_view_controller(void) {
     return vc;
 }
 
-bool ko_ios_pick_folder_start(void) {
+KO_IOS_EXPORT bool ko_ios_pick_folder_start(void) {
     if (g_pick_state == KO_PICK_PENDING) return false;
     g_pick_state = KO_PICK_PENDING;
     g_picked_path = nil;
@@ -170,7 +175,7 @@ bool ko_ios_pick_folder_start(void) {
  * out_path and out_bookmark_b64. After this call returns DONE_*, the
  * state is reset to IDLE so the next call returns IDLE until another
  * pick is started. */
-ko_pick_state_t ko_ios_pick_folder_poll(char *out_path, size_t path_cap,
+KO_IOS_EXPORT ko_pick_state_t ko_ios_pick_folder_poll(char *out_path, size_t path_cap,
                                         char *out_bookmark_b64, size_t bookmark_cap,
                                         char *out_error, size_t error_cap) {
     ko_pick_state_t state = g_pick_state;
@@ -209,7 +214,7 @@ ko_pick_state_t ko_ios_pick_folder_poll(char *out_path, size_t path_cap,
  * via SDL_GetWindowSafeArea because SDL only observes safeAreaInsets
  * via the safeAreaInsetsDidChange callback, which may not have fired
  * yet by the time we want to size the framebuffer. */
-void ko_ios_get_safe_area_pixels(int *out_top, int *out_right,
+KO_IOS_EXPORT void ko_ios_get_safe_area_pixels(int *out_top, int *out_right,
                                  int *out_bottom, int *out_left) {
     if (out_top) *out_top = 0;
     if (out_right) *out_right = 0;
@@ -249,7 +254,7 @@ void ko_ios_get_safe_area_pixels(int *out_top, int *out_right,
  * may differ from the path saved at pick time — providers can rename
  * containers across launches. The activated scope is intentionally
  * not released; it stays alive for the app session. */
-bool ko_ios_resolve_bookmark(const char *bookmark_b64,
+KO_IOS_EXPORT bool ko_ios_resolve_bookmark(const char *bookmark_b64,
                              char *out_path, size_t path_cap,
                              char *out_error, size_t error_cap) {
     if (!bookmark_b64 || !out_path || path_cap == 0) return false;

@@ -20,6 +20,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
 #include <sys/syslimits.h>
 
 #include "lua.h"
@@ -30,8 +32,43 @@
 #define LANGUAGE "en_US.UTF-8"
 #define LUA_ERROR "failed to run lua chunk: %s\n"
 
+static void ko_ios_open_startup_log(void) {
+    NSArray<NSString *> *docs = NSSearchPathForDirectoriesInDomains(
+        NSDocumentDirectory, NSUserDomainMask, YES);
+    if (docs.count == 0) return;
+    NSString *directory = docs.firstObject;
+    NSError *error = nil;
+    if (![[NSFileManager defaultManager] createDirectoryAtPath:directory
+                                 withIntermediateDirectories:YES
+                                                  attributes:nil error:&error]) {
+        fprintf(stderr, "[%s]: Documents directory failed: %s\n", LOGNAME,
+                error.localizedDescription.UTF8String);
+        return;
+    }
+    setenv("KO_HOME", directory.fileSystemRepresentation, 1);
+    NSString *log = [directory stringByAppendingPathComponent:@"koreader-startup.log"];
+    int fd = open(log.fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (fd < 0) {
+        fprintf(stderr, "[%s]: startup log open failed: %s\n", LOGNAME, strerror(errno));
+        return;
+    }
+    dup2(fd, STDOUT_FILENO);
+    dup2(fd, STDERR_FILENO);
+    close(fd);
+    setvbuf(stdout, NULL, _IOLBF, 0);
+    setvbuf(stderr, NULL, _IONBF, 0);
+    fprintf(stderr, "\n[%s]: launch %s; log: %s\n", LOGNAME,
+            NSDate.date.description.UTF8String, log.fileSystemRepresentation);
+}
+
+static int ko_ios_traceback(lua_State *L) {
+    luaL_traceback(L, L, lua_tostring(L, 1), 1);
+    return 1;
+}
+
 int main(int argc, char *argv[]) {
     @autoreleasepool {
+        ko_ios_open_startup_log();
         NSString *resourcePath = [[NSBundle mainBundle] resourcePath];
         if (!resourcePath) {
             fprintf(stderr, "[%s]: NSBundle resourcePath is nil\n", LOGNAME);
@@ -43,6 +80,7 @@ int main(int argc, char *argv[]) {
         // default — `KOReader.app/KOReader` (file) and `KOReader.app/koreader/`
         // (dir) would collide.
         NSString *koreaderDir = [resourcePath stringByAppendingPathComponent:@"app"];
+        fprintf(stderr, "[%s]: resources: %s\n", LOGNAME, koreaderDir.fileSystemRepresentation);
         if (chdir([koreaderDir fileSystemRepresentation]) != 0) {
             fprintf(stderr, "[%s]: chdir(%s) failed\n", LOGNAME,
                     [koreaderDir fileSystemRepresentation]);
@@ -81,39 +119,29 @@ int main(int argc, char *argv[]) {
         }
         setenv("KO_IOS_FILEPICKER", filepicker, 1);
 
-        /* iOS sandbox: use the per-app Documents dir for user data. */
-        NSArray<NSString *> *docs = NSSearchPathForDirectoriesInDomains(
-            NSDocumentDirectory, NSUserDomainMask, YES);
-        if (docs.count > 0) {
-            setenv("KO_HOME", [docs[0] fileSystemRepresentation], 1);
-        }
-
         lua_State *L = luaL_newstate();
+        if (!L) {
+            fprintf(stderr, "[%s]: failed to allocate Lua state\n", LOGNAME);
+            return EXIT_FAILURE;
+        }
         luaL_openlibs(L);
-
-        int retval = luaL_dostring(L, "arg = {}");
-        if (retval) {
-            fprintf(stderr, LUA_ERROR, lua_tostring(L, -1));
-            goto quit;
-        }
-
-        char buffer[PATH_MAX];
+        lua_createtable(L, argc - 1, 0);
         for (int i = 1; i < argc; ++i) {
-            if (snprintf(buffer, PATH_MAX, "table.insert(arg, '%s')", argv[i]) >= 0) {
-                retval = luaL_dostring(L, buffer);
-                if (retval) {
-                    fprintf(stderr, LUA_ERROR, lua_tostring(L, -1));
-                    goto quit;
-                }
-            }
+            lua_pushstring(L, argv[i]);
+            lua_rawseti(L, -2, i);
         }
-
-        retval = luaL_dofile(L, "reader.lua");
+        lua_setglobal(L, "arg");
+        lua_pushcfunction(L, ko_ios_traceback);
+        int error_handler = lua_gettop(L);
+        fprintf(stderr, "[%s]: loading reader.lua\n", LOGNAME);
+        int retval = luaL_loadfile(L, "reader.lua");
+        if (!retval) {
+            retval = lua_pcall(L, 0, LUA_MULTRET, error_handler);
+        }
         if (retval) {
             fprintf(stderr, LUA_ERROR, lua_tostring(L, -1));
         }
-
-quit:
+        fprintf(stderr, "[%s]: reader.lua returned %d\n", LOGNAME, retval);
         lua_close(L);
         unsetenv("LC_ALL");
         unsetenv("KO_HOME");
