@@ -1,4 +1,4 @@
-name: Build unsigned iOS IPA
+name: Build AppSync iOS IPA
 
 on:
   push:
@@ -32,7 +32,7 @@ jobs:
       DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
       HOMEBREW_NO_AUTO_UPDATE: "1"
       HOMEBREW_NO_INSTALL_UPGRADE: "1"
-      IPA_NAME: KOReader-ios12-arm64-unsigned.ipa
+      IPA_NAME: KOReader-ios12-arm64-appsync.ipa
 
     steps:
       - name: Checkout source
@@ -160,32 +160,16 @@ jobs:
             exit 1
           fi
 
-      - name: Package unsigned IPA
+      - name: Package AppSync IPA
         run: |
           set -euo pipefail
-          app="build/ios/Build/Products/Release-iphoneos/KOReader.app"
-          test -f "${app}/KOReader"
-          test -f "${app}/app/reader.lua"
-          test -d "${app}/LaunchScreen.storyboardc"
-          mkdir -p dist/Payload
-          ditto "${app}" dist/Payload/KOReader.app
-          # The embedding hook ad-hoc signs dylibs. Remove those signatures
-          # as well as the executable signature before distributing the IPA.
-          while IFS= read -r -d '' binary; do
-            if file -b "${binary}" | grep -q 'Mach-O'; then
-              if codesign -d "${binary}" >/dev/null 2>&1; then
-                codesign --remove-signature "${binary}"
-              fi
-            fi
-          done < <(find dist/Payload -type f -print0)
-          find dist/Payload -type d -name _CodeSignature -prune -exec rm -rf {} +
-          find dist/Payload -type f -name embedded.mobileprovision -delete
-          (cd dist && zip -qry "${IPA_NAME}" Payload)
+          bash platform/ios/package-appsync-ipa.sh \
+            build/ios/Build/Products/Release-iphoneos/KOReader.app "dist/${IPA_NAME}"
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v7
         with:
-          name: KOReader-ios12-arm64-unsigned
+          name: KOReader-ios12-arm64-appsync
           path: dist/*.ipa
           compression-level: 0
           retention-days: 7
@@ -198,10 +182,12 @@ jobs:
         run: |
           set -euo pipefail
           cat > dist/release-notes.md <<EOF
-          Unsigned arm64 IPA targeting iOS 12.0 and later, including iPad Air 1 on iOS 12.5.8.
+          Personal AppSync arm64 IPA targeting iOS 12.0 and later, including iPad Air 1 on iOS 12.5.8.
 
           Local reading and OPDS are included. Cloud folder picking requires iOS 14 or later.
-          Re-sign the IPA with your own certificate before installing.
+          Install with Filza on a jailbroken device with AppSync Unified active.
+          The app and native modules are ad-hoc signed; the app signature includes application-identifier.
+          No Apple ID certificate or provisioning profile is included.
           iOS 12 compatibility still needs physical-device validation.
 
           Source commit: ${GITHUB_SHA}

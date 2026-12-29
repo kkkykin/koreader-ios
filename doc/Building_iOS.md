@@ -130,7 +130,7 @@ validation.
 
 ## Manual GitHub Actions release
 
-The **Build unsigned iOS IPA** workflow in
+The **Build AppSync iOS IPA** workflow in
 `.github/workflows/ios-release.yml` builds arm64 with Xcode 16.4 and an
 iOS 12.0 deployment target. It needs no Apple certificates or signing secrets.
 
@@ -150,15 +150,37 @@ or the launcher do not invalidate the native artifact.
 The macOS workflow ignores iOS/CI-only changes and tag pushes, avoiding the
 two desktop build jobs when creating an iOS release tag.
 
-In GitHub, open **Actions → Build unsigned iOS IPA → Run workflow**, select
+In GitHub, open **Actions → Build AppSync iOS IPA → Run workflow**, select
 the branch to build, and optionally enter a new release tag. Leaving the tag
 blank generates `ios12-build-<run number>-<attempt>`. A supplied tag must not
 already have a release.
 
 After a successful build, the workflow uploads
-`KOReader-ios12-arm64-unsigned.ipa` as both an Actions artifact and an asset
-on a GitHub prerelease. It removes all embedded code signatures and
-provisioning profiles. Re-sign the IPA before installing on a device.
+`KOReader-ios12-arm64-appsync.ipa` as both an Actions artifact and an asset
+on a GitHub prerelease. This personal package is intended for **Filza +
+AppSync Unified on a jailbroken device**. It ad-hoc signs the main app and
+every native library/module, and verifies that the app's signature contains
+`application-identifier` matching its bundle identifier. No Apple certificate
+or provisioning profile is needed; only the AppSync package is produced.
+
+Install the official AppSync Unified from `https://cydia.akemi.ai/` and make
+sure the device is in its jailbroken state before installing with Filza.
+If AppSync was just installed and is not active, its documentation recommends
+rebooting (or restarting userspace where supported) and reactivating the
+jailbreak. A respring alone may not inject it into `installd`.
+
+`Application is missing the application-identifier entitlement` with the
+older unsigned IPA means the installer could not read an app identity from
+its signature. AppSync can generate that identity when it can read an
+entitlements dictionary; the new package embeds it explicitly. Use the
+`appsync.ipa` package for Filza rather than the older unsigned artifact.
+
+To package an existing built app on macOS without recompiling:
+
+```sh
+bash platform/ios/package-appsync-ipa.sh /path/to/KOReader.app \
+    KOReader-ios12-arm64-appsync.ipa
+```
 
 To run without merging into the default branch, push a tag starting with
 `ios12-build-` that points at the build branch:
