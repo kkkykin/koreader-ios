@@ -73,7 +73,7 @@ jobs:
       - name: Calculate native cache key
         id: native-key
         env:
-          NATIVE_CONFIG_HASH: ${{ hashFiles('Makefile', 'make/ios.mk', 'platform/ios/project.yml', 'platform/ios/apply-base-patches.sh', 'platform/ios/patches/**') }}
+          NATIVE_CONFIG_HASH: ${{ hashFiles('Makefile', 'make/ios.mk', 'platform/ios/project.yml', 'platform/ios/apply-base-patches.sh', 'platform/ios/compat.c', 'platform/ios/patches/**') }}
         run: |
           set -euo pipefail
           key="$( {
@@ -163,6 +163,11 @@ jobs:
       - name: Package AppSync IPA
         run: |
           set -euo pipefail
+          # Personal release tags are not KOReader's YYYY.MM versions.
+          # Emit a version its migration and HTTP User-Agent code can parse.
+          revision="$(git describe --match 'v[0-9][0-9][0-9][0-9].[0-9][0-9]*' HEAD 2>/dev/null \
+            || git log -1 --format='v%cd-0-g%h' --date=format:%Y.%m HEAD)"
+          printf '%s\n' "${revision}" > build/ios/Build/Products/Release-iphoneos/KOReader.app/app/git-rev
           bash platform/ios/package-appsync-ipa.sh \
             build/ios/Build/Products/Release-iphoneos/KOReader.app "dist/${IPA_NAME}"
 

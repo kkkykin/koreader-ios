@@ -37,6 +37,13 @@ executable="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "${app}/Inf
 test -f "${app}/${executable}"
 test -f "${app}/app/reader.lua"
 test -d "${app}/LaunchScreen.storyboardc"
+# A newer SDK can make native code import libc APIs absent from iOS 12.
+# strchrnul must resolve inside the monolithic library, not libSystem.
+xcrun nm -u "${app}/app/libs/libkoreader-monolibtic.dylib" > "${package_dir}/native-imports.txt"
+if grep -Eq '(^|[[:space:]])_strchrnul([[:space:]]|$)' "${package_dir}/native-imports.txt"; then
+    echo 'error: native library imports strchrnul, which is unavailable on iOS 12' >&2
+    exit 1
+fi
 # These native functions are called dynamically by Lua, including during
 # framebuffer startup. Check actual dyld exports before signing/distributing.
 xcrun dyld_info -exports "${app}/${executable}" > "${package_dir}/exports.txt"

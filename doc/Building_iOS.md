@@ -14,6 +14,9 @@ published base revision. In particular, Tesseract's language-data directory
 scan and data-path checks use POSIX APIs instead of `std::filesystem`, which
 requires iOS 13. The scan still supports subdirectories and directory symlinks,
 with cycle detection. The native artifact key includes these patches.
+The monolithic library also contains a `strchrnul` compatibility function:
+recent Apple SDKs expose it, while iOS 12's libSystem does not. Packaging
+rejects a library that still imports this function from the system.
 
 For other targets, see [`Building_targets.md`](Building_targets.md). For
 general macOS development setup (the emulator, common prereqs), see
@@ -146,6 +149,11 @@ different tags. The artifact is saved before the launcher build, so a
 launcher failure can still reuse completed native compilation. Xcode skips
 the duplicate base build after CI has prepared the payload. Changes to Lua
 or the launcher do not invalidate the native artifact.
+
+Personal build tags and raw commit hashes are accepted by the short-version
+formatter. CI also writes a KOReader-style `vYYYY.MM-0-g<commit>` revision into
+the IPA when no official version tag is available, so migrations and OPDS
+HTTP User-Agent initialization receive a usable version.
 
 The macOS workflow ignores iOS/CI-only changes and tag pushes, avoiding the
 two desktop build jobs when creating an iOS release tag.

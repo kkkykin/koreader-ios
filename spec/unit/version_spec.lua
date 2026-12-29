@@ -73,4 +73,26 @@ describe("Version module", function()
         assert.are.same(expected_version, version)
         assert.are.same(expected_commit, commit)
     end)
+    describe("short version", function()
+        local original_rev, original_short
+        before_each(function()
+            original_rev, original_short = Version.rev, Version.short
+            Version.short = nil
+        end)
+        after_each(function()
+            Version.rev, Version.short = original_rev, original_short
+        end)
+        it("should retain the format of official versions", function()
+            Version.rev = "v2026.12.1-3-g21c5dba"
+            assert.are.same("2026.12.1-3", Version:getShortVersion())
+        end)
+        it("should accept a personal build's commit hash", function()
+            Version.rev = "21c5dba"
+            assert.are.same("21c5dba", Version:getShortVersion())
+        end)
+        it("should accept a custom release tag", function()
+            Version.rev = "ios12-build-20261229-3"
+            assert.are.same(Version.rev, Version:getShortVersion())
+        end)
+    end)
 end)
